@@ -1,0 +1,61 @@
+{
+  "name": "music-player",
+  "productName": "Music Player",
+  "version": "1.0.0",
+  "description": "A simple, modern music player for a network-share music library, with automatic genre categories.",
+  "main": "main.js",
+  "author": "trendlinepros-afk",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/trendlinepros-afk/music-player.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/categorizer.test.js",
+    "dist": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.3.9",
+    "music-metadata": "7.14.0"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.trendlinepros.musicplayer",
+    "productName": "Music Player",
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**/*",
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Music-Player-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "trendlinepros-afk",
+        "repo": "music-player",
+        "releaseType": "release"
+      }
+    ]
+  }
+}

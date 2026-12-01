@@ -1,0 +1,52 @@
+name: Build & Release (Windows)
+
+# Every push to main builds the Windows installer and publishes it as a new
+# GitHub Release. The app's "Check for updates" button reads these releases.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Set version (1.0.<build number>)
+        shell: bash
+        run: npm version "1.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+
+      - name: Build and publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win --x64 --publish always
+
+      - name: Stable download link
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          # Also attach the installer under a fixed name so this link always gets the newest version:
+          # https://github.com/${{ github.repository }}/releases/latest/download/Music-Player-Setup.exe
+          VERSION=$(node -p "require('./package.json').version")
+          cp "dist/Music-Player-Setup-${VERSION}.exe" dist/Music-Player-Setup.exe
+          gh release upload "v${VERSION}" dist/Music-Player-Setup.exe --clobber --repo "${{ github.repository }}"

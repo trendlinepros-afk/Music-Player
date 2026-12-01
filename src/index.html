@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src media:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Music Player</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" fill="currentColor"/><circle cx="18" cy="16" r="3" fill="currentColor"/></svg>
+        </div>
+        <span>Music Player</span>
+      </div>
+
+      <nav class="nav" id="mainNav">
+        <button class="nav-item" data-view="songs">
+          <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <span>All Songs</span><em id="countSongs"></em>
+        </button>
+        <button class="nav-item" data-view="artists">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+          <span>Artists</span><em id="countArtists"></em>
+        </button>
+        <button class="nav-item" data-view="recent">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+          <span>Recently Added</span>
+        </button>
+      </nav>
+
+      <div class="section-label">Categories</div>
+      <nav class="nav categories" id="categoryNav"></nav>
+
+      <div class="sidebar-footer">
+        <button class="action" id="scanBtn" title="Find new music and sort it into categories">
+          <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+          <span id="scanLabel">Scan library for changes</span>
+        </button>
+        <div class="progress hidden" id="scanProgress"><div id="scanBar"></div></div>
+        <button class="action" id="updateBtn" title="Check GitHub for a newer version">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+          <span id="updateLabel">Check for updates</span>
+          <i class="badge hidden" id="updateBadge"></i>
+        </button>
+        <div class="footer-row">
+          <button class="link" id="settingsBtn" title="Settings">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+            Settings
+          </button>
+          <span class="version" id="version"></span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="titles">
+          <button class="back hidden" id="backBtn" title="Back">
+            <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <div>
+            <div class="eyebrow" id="viewEyebrow"></div>
+            <h1 id="viewTitle">All Songs</h1>
+          </div>
+        </div>
+        <div class="search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input id="search" type="search" placeholder="Search songs and artists" spellcheck="false">
+        </div>
+      </header>
+
+      <div class="toolbar" id="toolbar">
+        <button class="btn primary" id="playAllBtn">
+          <svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" class="fill"/></svg> Play
+        </button>
+        <button class="btn" id="shuffleAllBtn">
+          <svg viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg> Shuffle
+        </button>
+        <div class="seg hidden" id="segTabs">
+          <button data-tab="songs" class="on">Songs</button>
+          <button data-tab="artists">Artists</button>
+        </div>
+        <label class="cat-pick hidden" id="catPick">
+          Category
+          <select id="catSelect"></select>
+        </label>
+        <span class="muted" id="viewMeta"></span>
+      </div>
+
+      <section class="content" id="content">
+        <div class="list hidden" id="trackList">
+          <div class="list-head">
+            <span>#</span><span>Title</span><span>Artist</span><span>Category</span><span class="r">Time</span>
+          </div>
+          <div class="list-scroll" id="listScroll"><div class="list-inner" id="listInner"></div></div>
+        </div>
+        <div class="grid hidden" id="artistGrid"></div>
+        <div class="empty hidden" id="emptyState"></div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="player">
+    <div class="now">
+      <div class="cover" id="cover"><span id="coverInitials">♪</span><img id="coverImg" alt="" class="hidden"></div>
+      <div class="now-text">
+        <div class="now-title" id="nowTitle">Nothing playing</div>
+        <button class="now-artist" id="nowArtist"></button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="buttons">
+        <button class="ctl small" id="shuffleBtn" title="Shuffle">
+          <svg viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
+        </button>
+        <button class="ctl" id="prevBtn" title="Previous">
+          <svg viewBox="0 0 24 24"><path d="M19 20L9 12l10-8z" class="fill"/><path d="M5 19V5"/></svg>
+        </button>
+        <button class="ctl play" id="playBtn" title="Play / Pause">
+          <svg viewBox="0 0 24 24" id="playIcon"><path d="M7 4l13 8-13 8z" class="fill"/></svg>
+        </button>
+        <button class="ctl" id="nextBtn" title="Next">
+          <svg viewBox="0 0 24 24"><path d="M5 4l10 8-10 8z" class="fill"/><path d="M19 5v14"/></svg>
+        </button>
+        <button class="ctl small" id="repeatBtn" title="Repeat">
+          <svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <i id="repeatOne" class="hidden">1</i>
+        </button>
+      </div>
+      <div class="seek">
+        <span id="curTime">0:00</span>
+        <input type="range" id="seekBar" min="0" max="1000" value="0">
+        <span id="durTime">0:00</span>
+      </div>
+    </div>
+    <div class="volume">
+      <button class="ctl small" id="muteBtn" title="Mute">
+        <svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z" class="fill"/><path d="M15.5 8.5a5 5 0 0 1 0 7" id="volWave1"/><path d="M18.5 5.5a9 9 0 0 1 0 13" id="volWave2"/></svg>
+      </button>
+      <input type="range" id="volBar" min="0" max="100" value="80">
+    </div>
+  </footer>
+
+  <div class="modal hidden" id="settingsModal">
+    <div class="dialog">
+      <h2>Settings</h2>
+      <label class="field">
+        <span>Music folder</span>
+        <div class="row">
+          <input type="text" id="pathInput" placeholder="\\192.168.1.145\rootshare\miscprojects\ytdlp" spellcheck="false">
+          <button class="btn" id="browseBtn">Browse…</button>
+        </div>
+        <small>Your network share with one folder per artist. The app only reads it — nothing there is moved or changed.</small>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="onlineChk" checked>
+        <span>Look up artist genres online (MusicBrainz) when sorting new artists</span>
+      </label>
+      <div class="error hidden" id="settingsError"></div>
+      <div class="dialog-actions">
+        <button class="btn" id="cancelSettings">Cancel</button>
+        <button class="btn primary" id="saveSettings">Save &amp; scan</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+  <audio id="audio" preload="auto"></audio>
+  <script src="renderer.js"></script>
+</body>
+</html>
