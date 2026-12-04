@@ -20,6 +20,23 @@ contextBridge.exposeInMainWorld('api', {
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
   downloadUpdate: () => ipcRenderer.invoke('update:download'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
+  playlists: {
+    list: () => ipcRenderer.invoke('playlists:list'),
+    create: (name, tracks) => ipcRenderer.invoke('playlists:create', name, tracks),
+    rename: (id, name) => ipcRenderer.invoke('playlists:rename', id, name),
+    remove: (id) => ipcRenderer.invoke('playlists:delete', id),
+    add: (id, tracks) => ipcRenderer.invoke('playlists:add', id, tracks),
+    removeTracks: (id, tracks) => ipcRenderer.invoke('playlists:remove', id, tracks),
+    setTracks: (id, tracks) => ipcRenderer.invoke('playlists:set', id, tracks)
+  },
+  ai: {
+    keyStatus: () => ipcRenderer.invoke('ai:keyStatus'),
+    setKey: (k) => ipcRenderer.invoke('ai:setKey', k),
+    deleteKey: () => ipcRenderer.invoke('ai:deleteKey'),
+    send: (text) => ipcRenderer.invoke('ai:send', text),
+    reset: () => ipcRenderer.invoke('ai:reset'),
+    onStep: on('ai-step')
+  },
   onScanProgress: on('scan-progress'),
   onUpdateStatus: on('update-status'),
   onMediaKey: on('media-key')

@@ -16,6 +16,8 @@ const state = {
   settings: {},
   lib: { root: '', tracks: [], artists: {} },
   byArtist: new Map(),
+  byPath: new Map(),
+  playlists: [],
   view: { type: 'songs' },     // songs | artists | recent | category | artist
   history: [],
   tab: 'songs',
@@ -66,6 +68,7 @@ function setFill(input) {
 function applyLibrary(lib) {
   state.lib = lib;
   state.byArtist = new Map();
+  state.byPath = new Map(lib.tracks.map(t => [t.path, t]));
   for (const t of lib.tracks) {
     if (!state.byArtist.has(t.artist)) state.byArtist.set(t.artist, []);
     state.byArtist.get(t.artist).push(t);
@@ -84,6 +87,7 @@ function artistCategory(a) {
 function renderSidebar() {
   $('countSongs').textContent = state.lib.tracks.length || '';
   $('countArtists').textContent = state.byArtist.size || '';
+  $('countPlaylists').textContent = state.playlists.length || '';
   const counts = {};
   for (const a of state.byArtist.keys()) {
     const c = artistCategory(a);
@@ -109,7 +113,7 @@ function renderSidebar() {
 function highlightNav() {
   document.querySelectorAll('.nav-item').forEach(el => {
     const v = state.view;
-    const on = (el.dataset.view && el.dataset.view === v.type) || (el.dataset.category && v.type === 'category' && el.dataset.category === v.name);
+    const on = (el.dataset.view && (el.dataset.view === v.type || (v.type === 'playlist' && el.dataset.view === 'playlists'))) || (el.dataset.category && v.type === 'category' && el.dataset.category === v.name);
     el.classList.toggle('active', !!on);
   });
 }
@@ -142,7 +146,36 @@ function render() {
   $('backBtn').classList.toggle('hidden', state.history.length === 0);
   $('segTabs').classList.add('hidden');
   $('catPick').classList.add('hidden');
+  for (const id of ['renamePlBtn', 'deletePlBtn', 'newPlBtn', 'newChatBtn']) $(id).classList.add('hidden');
+  const isChat = v.type === 'assistant';
+  $('chatView').classList.toggle('hidden', !isChat);
+  $('playAllBtn').classList.toggle('hidden', isChat || v.type === 'playlists');
+  $('shuffleAllBtn').classList.toggle('hidden', isChat || v.type === 'playlists');
+  document.querySelector('.search').classList.toggle('hidden', isChat);
   const all = state.lib.tracks;
+
+  if (isChat) {
+    $('viewTitle').textContent = 'Song Assistant';
+    $('viewEyebrow').textContent = 'AI playlists';
+    $('newChatBtn').classList.remove('hidden');
+    $('viewMeta').textContent = '';
+    $('trackList').classList.add('hidden');
+    $('artistGrid').classList.add('hidden');
+    $('emptyState').classList.add('hidden');
+    renderChatWelcome();
+    setTimeout(() => $('chatText').focus(), 30);
+    return;
+  }
+  if (v.type === 'playlists') {
+    $('viewTitle').textContent = 'Playlists';
+    $('viewEyebrow').textContent = '';
+    $('newPlBtn').classList.remove('hidden');
+    const pls = state.playlists.filter(p => !q || p.name.toLowerCase().includes(q));
+    $('viewMeta').textContent = `${state.playlists.length} playlist${state.playlists.length === 1 ? '' : 's'}`;
+    $('emptyState').classList.add('hidden');
+    renderPlaylistGrid(pls);
+    return;
+  }
 
   let tracks = [], artists = null, title = '', eyebrow = '';
   if (v.type === 'songs') { title = 'All Songs'; tracks = all; }
@@ -160,6 +193,13 @@ function render() {
     $('segTabs').classList.remove('hidden');
     document.querySelectorAll('#segTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
     if (state.tab === 'artists') artists = names;
+  } else if (v.type === 'playlist') {
+    const pl = state.playlists.find(p => p.id === v.id);
+    if (!pl) { state.history = []; state.view = { type: 'playlists' }; render(); return; }
+    title = pl.name; eyebrow = 'Playlist';
+    tracks = pl.tracks.map(p => state.byPath.get(p)).filter(Boolean);
+    $('renamePlBtn').classList.remove('hidden');
+    $('deletePlBtn').classList.remove('hidden');
   } else if (v.type === 'artist') {
     title = cleanName(v.name); eyebrow = 'Artist';
     tracks = state.byArtist.get(v.name) || [];
@@ -191,6 +231,8 @@ function render() {
   } else if (!all.length) {
     showEmpty(`<h3>No music yet</h3><p>Scan <b>${esc(state.lib.root)}</b> to load your library and sort it into categories.</p><button class="btn primary" id="emptyScan">Scan library</button>`);
     $('emptyScan').onclick = scan;
+  } else if (v.type === 'playlist' && !state.visible.length && !q) {
+    showEmpty('<h3>This playlist is empty</h3><p>Play a song and press the <b>+</b> button next to repeat, or right-click any song, to add it here.</p>');
   } else if ((artists && !artists.length) || (!artists && !state.visible.length)) {
     showEmpty('<h3>Nothing found</h3><p>Try a different search.</p>');
   } else {
@@ -241,6 +283,7 @@ function drawRows() {
   const start = Math.max(0, Math.floor(scroller.scrollTop / ROW_H) - 8);
   const end = Math.min(state.visible.length, Math.ceil((scroller.scrollTop + scroller.clientHeight) / ROW_H) + 8);
   const cur = state.current && state.current.path;
+  const inPlaylist = state.view.type === 'playlist';
   let html = '';
   for (let i = start; i < end; i++) {
     const t = state.visible[i];
@@ -251,7 +294,11 @@ function drawRows() {
       <div class="cell"><div class="t-title">${esc(t.title)}</div>${t.album ? `<div class="t-sub">${esc(t.album)}</div>` : ''}</div>
       <div class="cell"><button class="artist-link" data-artist="${esc(t.artist)}">${esc(cleanName(t.artist))}</button></div>
       <div class="cell"><span class="chip" style="border-color:${CAT_COLORS[t.category] || '#444'}55">${esc(artistCategory(t.artist))}</span></div>
-      <div class="dur">${t.duration ? fmt(t.duration) : ''}</div>
+      <div class="tools">
+        <button class="rbtn" data-add="${i}" title="Add to playlist"><svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
+        ${inPlaylist ? `<button class="rbtn" data-remove="${i}" title="Remove from this playlist"><svg viewBox="0 0 24 24"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button>` : ''}
+        <span class="dur">${t.duration ? fmt(t.duration) : ''}</span>
+      </div>
     </div>`;
   }
   inner.innerHTML = html;
@@ -264,7 +311,17 @@ $('listInner').addEventListener('click', (e) => {
   const artistBtn = e.target.closest('[data-artist]');
   if (artistBtn) { go({ type: 'artist', name: artistBtn.dataset.artist }); return; }
   const p = e.target.closest('[data-play]');
-  if (p) playFrom(state.visible, +p.dataset.play);
+  if (p) { playFrom(state.visible, +p.dataset.play); return; }
+  const add = e.target.closest('[data-add]');
+  if (add) { openAddModal([state.visible[+add.dataset.add]]); return; }
+  const rm = e.target.closest('[data-remove]');
+  if (rm) removeFromCurrentPlaylist(state.visible[+rm.dataset.remove]);
+});
+$('listInner').addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('.row');
+  if (!row) return;
+  e.preventDefault();
+  openAddModal([state.visible[+row.dataset.i]]);
 });
 $('listInner').addEventListener('dblclick', (e) => {
   if (e.target.closest('[data-artist]')) return;
@@ -467,7 +524,7 @@ if ('mediaSession' in navigator) {
 }
 
 document.addEventListener('keydown', (e) => {
-  const typing = e.target.matches('input[type=text], input[type=search], select');
+  const typing = e.target.matches('input, textarea, select');
   if (typing) return;
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   else if (e.ctrlKey && e.code === 'ArrowRight') next(false);
@@ -566,6 +623,7 @@ function openSettings() {
   $('pathInput').value = state.lib.root || state.settings.libraryPath || '';
   $('onlineChk').checked = state.settings.onlineLookup !== false;
   $('settingsError').classList.add('hidden');
+  refreshKeyStatus();
   $('settingsModal').classList.remove('hidden');
   setTimeout(() => $('pathInput').focus(), 50);
 }
@@ -593,7 +651,314 @@ $('saveSettings').onclick = async () => {
   }
 };
 $('pathInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveSettings').click(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSettings(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  closeSettings(); closeAddModal(); closePrompt(null);
+});
+
+// ---------------- playlists ----------------
+const PL_ICON = '<svg viewBox="0 0 24 24"><path d="M3 6h13"/><path d="M3 12h13"/><path d="M3 18h8"/><circle cx="18" cy="17" r="3"/><path d="M21 17V6"/></svg>';
+function plGradient(p) { return gradient('pl' + p.id); }
+function plCount(p) { return p.tracks.filter(x => state.byPath.has(x)).length; }
+
+function setPlaylists(list) {
+  state.playlists = list;
+  renderSidebar();
+  if (state.view.type === 'playlists' || state.view.type === 'playlist') {
+    const top = $('listScroll').scrollTop;
+    render();
+    $('listScroll').scrollTop = top;
+    drawRows();
+  }
+  if (!$('addModal').classList.contains('hidden')) renderAddPicker();
+}
+
+function renderPlaylistGrid(pls) {
+  $('trackList').classList.add('hidden');
+  const grid = $('artistGrid');
+  grid.classList.remove('hidden');
+  grid.innerHTML = '';
+  const add = document.createElement('button');
+  add.className = 'card new-card';
+  add.innerHTML = `<div class="pl-cover"><svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div>
+    <div><div class="name">New playlist</div><div class="meta">Create an empty playlist</div></div>`;
+  add.onclick = newPlaylist;
+  grid.appendChild(add);
+  for (const p of pls.slice().sort((a, b) => b.updated - a.updated)) {
+    const n = plCount(p);
+    const card = document.createElement('button');
+    card.className = 'card';
+    card.innerHTML = `<div class="pl-cover" style="background:${plGradient(p)}">${PL_ICON}</div>
+      <div><div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
+      <div class="meta">${n} song${n === 1 ? '' : 's'}</div></div>`;
+    card.onclick = () => go({ type: 'playlist', id: p.id });
+    grid.appendChild(card);
+  }
+  grid.scrollTop = 0;
+}
+
+async function newPlaylist() {
+  const name = await askText({ title: 'New playlist', value: '', ok: 'Create', placeholder: 'Playlist name' });
+  if (!name) return;
+  const r = await api.playlists.create(name, []);
+  setPlaylists(r.playlists);
+  go({ type: 'playlist', id: r.playlist.id });
+}
+$('newPlBtn').onclick = newPlaylist;
+$('renamePlBtn').onclick = async () => {
+  const pl = state.playlists.find(p => p.id === state.view.id);
+  if (!pl) return;
+  const name = await askText({ title: 'Rename playlist', value: pl.name, ok: 'Rename' });
+  if (!name || name === pl.name) return;
+  setPlaylists(await api.playlists.rename(pl.id, name));
+};
+$('deletePlBtn').onclick = async () => {
+  const pl = state.playlists.find(p => p.id === state.view.id);
+  if (!pl) return;
+  const ok = await askText({ title: 'Delete playlist?', text: `"${pl.name}" will be deleted. Your music files are not touched.`, ok: 'Delete', confirm: true });
+  if (!ok) return;
+  const list = await api.playlists.remove(pl.id);
+  state.history = [];
+  state.view = { type: 'playlists' };
+  setPlaylists(list);
+  render();
+  toast(`Deleted "${pl.name}"`);
+};
+async function removeFromCurrentPlaylist(t) {
+  if (!t || state.view.type !== 'playlist') return;
+  setPlaylists(await api.playlists.removeTracks(state.view.id, [t.path]));
+}
+
+// ---- add to playlist dialog ----
+let addTracks = [];
+function openAddModal(tracks) {
+  addTracks = (tracks || []).filter(Boolean);
+  if (!addTracks.length) { toast('Play a song first, then press + to add it to a playlist'); return; }
+  $('addWhat').textContent = addTracks.length === 1
+    ? `${addTracks[0].title} · ${cleanName(addTracks[0].artist)}`
+    : `${addTracks.length} songs`;
+  $('newPlName').value = '';
+  renderAddPicker();
+  $('addModal').classList.remove('hidden');
+}
+function closeAddModal() { $('addModal').classList.add('hidden'); }
+function renderAddPicker() {
+  const box = $('plPick');
+  box.innerHTML = '';
+  if (!state.playlists.length) {
+    box.innerHTML = '<div class="muted" style="padding:6px 2px">No playlists yet. Create one below.</div>';
+    return;
+  }
+  for (const p of state.playlists.slice().sort((a, b) => b.updated - a.updated)) {
+    const has = addTracks.length === 1 && p.tracks.includes(addTracks[0].path);
+    const b = document.createElement('button');
+    b.className = 'pl-opt' + (has ? ' has' : '');
+    b.innerHTML = `<i class="sw" style="background:${plGradient(p)}"></i>
+      <span class="nm"><b>${esc(p.name)}</b><small>${plCount(p)} song${plCount(p) === 1 ? "" : "s"}</small></span>
+      <span class="state">${has ? '✓ Added' : 'Add'}</span>`;
+    b.onclick = async () => {
+      if (has) return;
+      const r = await api.playlists.add(p.id, addTracks.map(t => t.path));
+      setPlaylists(r.playlists);
+      toast(r.added ? `Added to "${p.name}"` : `Already in "${p.name}"`);
+    };
+    box.appendChild(b);
+  }
+}
+async function createAndAdd() {
+  const name = $('newPlName').value.trim();
+  if (!name) { $('newPlName').focus(); return; }
+  const r = await api.playlists.create(name, addTracks.map(t => t.path));
+  setPlaylists(r.playlists);
+  $('newPlName').value = '';
+  toast(`Created "${r.playlist.name}"`);
+}
+$('createAndAdd').onclick = createAndAdd;
+$('newPlName').addEventListener('keydown', (e) => { if (e.key === 'Enter') createAndAdd(); });
+$('closeAdd').onclick = closeAddModal;
+$('addModal').addEventListener('mousedown', (e) => { if (e.target === $('addModal')) closeAddModal(); });
+$('addToPlBtn').onclick = () => openAddModal(state.current ? [state.current] : []);
+
+// ---- small text / confirm prompt ----
+let promptResolve = null;
+function askText({ title, text = '', value = '', ok = 'OK', placeholder = '', confirm = false }) {
+  $('promptTitle').textContent = title;
+  $('promptText').textContent = text;
+  $('promptText').classList.toggle('hidden', !text);
+  $('promptInput').classList.toggle('hidden', confirm);
+  $('promptInput').value = value;
+  $('promptInput').placeholder = placeholder;
+  $('promptOk').textContent = ok;
+  $('promptOk').classList.toggle('danger-fill', confirm);
+  $('promptModal').classList.remove('hidden');
+  setTimeout(() => { if (!confirm) { $('promptInput').focus(); $('promptInput').select(); } }, 30);
+  return new Promise(res => { promptResolve = (v) => res(confirm ? v !== null : v); });
+}
+function closePrompt(v) {
+  if ($('promptModal').classList.contains('hidden')) return;
+  $('promptModal').classList.add('hidden');
+  const r = promptResolve; promptResolve = null;
+  if (r) r(v);
+}
+$('promptOk').onclick = () => closePrompt($('promptInput').classList.contains('hidden') ? '' : ($('promptInput').value.trim() || null));
+$('promptCancel').onclick = () => closePrompt(null);
+$('promptInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('promptOk').click(); });
+$('promptModal').addEventListener('mousedown', (e) => { if (e.target === $('promptModal')) closePrompt(null); });
+
+// ---------------- DeepSeek key (settings) ----------------
+let keyState = { hasKey: false, masked: '' };
+async function refreshKeyStatus() {
+  keyState = await api.ai.keyStatus();
+  showKeyUi(!keyState.hasKey);
+}
+function showKeyUi(editing) {
+  $('keySaved').classList.toggle('hidden', editing);
+  $('keyEdit').classList.toggle('hidden', !editing);
+  $('cancelKeyBtn').classList.toggle('hidden', !keyState.hasKey);
+  $('keyMasked').textContent = keyState.hasKey ? `Saved key ${keyState.masked}` : '';
+  $('keyInput').value = '';
+  const w = $('chatLog').querySelector('.chat-welcome');
+  if (w) { w.remove(); renderChatWelcome(); }
+}
+$('editKeyBtn').onclick = () => { showKeyUi(true); $('keyInput').focus(); };
+$('cancelKeyBtn').onclick = () => showKeyUi(false);
+$('saveKeyBtn').onclick = async () => {
+  try {
+    keyState = await api.ai.setKey($('keyInput').value);
+    showKeyUi(false);
+    toast('API key saved');
+  } catch (e) {
+    $('settingsError').textContent = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+    $('settingsError').classList.remove('hidden');
+  }
+};
+$('keyInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('saveKeyBtn').click(); } });
+$('deleteKeyBtn').onclick = async () => {
+  keyState = await api.ai.deleteKey();
+  showKeyUi(true);
+  toast('API key deleted');
+};
+
+// ---------------- Song Assistant chat ----------------
+const SUGGESTIONS = [
+  'Late night drive: smooth R&B and slow rap',
+  'High energy gym playlist',
+  'Chill Sunday morning vibes',
+  'Throwback party hits',
+  'Sad songs for a rainy day'
+];
+let chatBusy = false;
+
+function renderChatWelcome() {
+  const log = $('chatLog');
+  if (log.children.length) return;
+  const w = document.createElement('div');
+  w.className = 'chat-welcome';
+  const needKey = !keyState.hasKey;
+  w.innerHTML = `<div class="spark"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg></div>
+    <h3>What are you in the mood for?</h3>
+    <p>Describe a vibe and I'll build a playlist from your library. Then tell me what to change.</p>
+    ${needKey ? '<p style="color:#ffb3b3">Add your DeepSeek API key in <b>Settings</b> to start.</p><button class="btn primary" id="chatOpenSettings">Open Settings</button>' : ''}
+    <div class="suggest">${SUGGESTIONS.map(s => `<button data-suggest="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
+  log.appendChild(w);
+  const os = $('chatOpenSettings');
+  if (os) os.onclick = openSettings;
+  w.querySelectorAll('[data-suggest]').forEach(b => { b.onclick = () => sendChat(b.dataset.suggest); });
+}
+
+function chatScrollDown() { const sc = $('chatScroll'); sc.scrollTop = sc.scrollHeight; }
+function addMsg(cls, text) {
+  const welcome = $('chatLog').querySelector('.chat-welcome');
+  if (welcome) welcome.remove();
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls;
+  d.textContent = text;
+  $('chatLog').appendChild(d);
+  chatScrollDown();
+  return d;
+}
+function addPlaylistCards(actions) {
+  // one card per playlist touched (last state wins)
+  const seen = new Map();
+  for (const a of actions) seen.set(a.id, a);
+  for (const a of seen.values()) {
+    const pl = state.playlists.find(p => p.id === a.id);
+    const c = document.createElement('div');
+    c.className = 'pl-card';
+    if (!pl) {
+      c.innerHTML = `<span class="sw" style="background:#444">${PL_ICON}</span><span class="nm"><b>${esc(a.name)}</b><small>Deleted</small></span>`;
+    } else {
+      const verb = a.type === 'created' ? 'New playlist' : 'Updated';
+      c.innerHTML = `<span class="sw" style="background:${plGradient(pl)}">${PL_ICON}</span>
+        <span class="nm"><b>${esc(pl.name)}</b><small>${verb} · ${plCount(pl)} songs</small></span>
+        <button class="btn" data-open>Open</button>
+        <button class="btn primary" data-playpl><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" class="fill"/></svg> Play</button>`;
+      c.querySelector('[data-open]').onclick = () => go({ type: 'playlist', id: pl.id });
+      c.querySelector('[data-playpl]').onclick = () => {
+        const cur = state.playlists.find(p => p.id === pl.id);
+        const list = cur ? cur.tracks.map(x => state.byPath.get(x)).filter(Boolean) : [];
+        if (list.length) playFrom(list, 0, false);
+      };
+    }
+    $('chatLog').appendChild(c);
+  }
+  chatScrollDown();
+}
+
+const STEP_LABEL = {
+  list_tracks: 'Browsing your library…', list_playlists: 'Checking your playlists…', get_playlist: 'Reading the playlist…',
+  create_playlist: 'Creating the playlist…', add_to_playlist: 'Adding songs…', remove_from_playlist: 'Removing songs…',
+  replace_playlist_tracks: 'Rebuilding the playlist…', rename_playlist: 'Renaming…', delete_playlist: 'Deleting…'
+};
+let typingEl = null;
+api.ai.onStep((tool) => {
+  if (typingEl) typingEl.querySelector('span:last-child').textContent = STEP_LABEL[tool] || 'Working…';
+});
+
+async function sendChat(text) {
+  text = String(text || '').trim();
+  if (!text || chatBusy) return;
+  if (!keyState.hasKey) { toast('Add your DeepSeek API key in Settings first'); openSettings(); return; }
+  chatBusy = true;
+  $('chatSend').disabled = true;
+  $('chatText').value = '';
+  autoGrow();
+  addMsg('user', text);
+  typingEl = addMsg('bot typing', '');
+  typingEl.innerHTML = '<span class="dots"><i></i><i></i><i></i></span><span>Thinking…</span>';
+  try {
+    const r = await api.ai.send(text);
+    typingEl.remove(); typingEl = null;
+    setPlaylists(r.playlists);
+    if (r.ok) addMsg('bot', r.reply);
+    else addMsg('err', r.error);
+    if (r.actions && r.actions.length) addPlaylistCards(r.actions);
+  } catch (e) {
+    if (typingEl) { typingEl.remove(); typingEl = null; }
+    addMsg('err', String(e.message || e));
+  } finally {
+    chatBusy = false;
+    $('chatSend').disabled = false;
+    $('chatText').focus();
+  }
+}
+function autoGrow() {
+  const ta = $('chatText');
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
+}
+$('chatText').addEventListener('input', autoGrow);
+$('chatText').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat($('chatText').value); }
+});
+$('chatForm').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('chatText').value); });
+$('newChatBtn').onclick = async () => {
+  if (chatBusy) return;
+  await api.ai.reset();
+  $('chatLog').innerHTML = '';
+  renderChatWelcome();
+  $('chatText').focus();
+};
 
 // ---------------- start ----------------
 (async function init() {
@@ -603,6 +968,8 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSetti
   $('version').textContent = 'v' + info.version;
   setVolume(typeof info.settings.volume === 'number' ? info.settings.volume : 0.8, false);
   setFill($('seekBar'));
+  state.playlists = await api.playlists.list();
   applyLibrary(await api.getLibrary());
+  refreshKeyStatus();
   if (!state.lib.root) openSettings();
 })();

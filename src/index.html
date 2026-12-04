@@ -21,6 +21,10 @@
           <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
           <span>All Songs</span><em id="countSongs"></em>
         </button>
+        <button class="nav-item" data-view="playlists">
+          <svg viewBox="0 0 24 24"><path d="M3 6h13"/><path d="M3 12h13"/><path d="M3 18h8"/><circle cx="18" cy="17" r="3"/><path d="M21 17V6"/></svg>
+          <span>Playlists</span><em id="countPlaylists"></em>
+        </button>
         <button class="nav-item" data-view="artists">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
           <span>Artists</span><em id="countArtists"></em>
@@ -28,6 +32,10 @@
         <button class="nav-item" data-view="recent">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
           <span>Recently Added</span>
+        </button>
+        <button class="nav-item assistant-nav" data-view="assistant">
+          <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+          <span>Song Assistant</span>
         </button>
       </nav>
 
@@ -83,6 +91,18 @@
           <button data-tab="songs" class="on">Songs</button>
           <button data-tab="artists">Artists</button>
         </div>
+        <button class="btn hidden" id="renamePlBtn">
+          <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg> Rename
+        </button>
+        <button class="btn danger hidden" id="deletePlBtn">
+          <svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg> Delete
+        </button>
+        <button class="btn primary hidden" id="newPlBtn">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg> New playlist
+        </button>
+        <button class="btn hidden" id="newChatBtn">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg> New chat
+        </button>
         <label class="cat-pick hidden" id="catPick">
           Category
           <select id="catSelect"></select>
@@ -99,6 +119,17 @@
         </div>
         <div class="grid hidden" id="artistGrid"></div>
         <div class="empty hidden" id="emptyState"></div>
+        <div class="chat hidden" id="chatView">
+          <div class="chat-scroll" id="chatScroll">
+            <div class="chat-inner" id="chatLog"></div>
+          </div>
+          <form class="chat-input" id="chatForm">
+            <textarea id="chatText" rows="1" placeholder="Describe a vibe… e.g. &quot;late night drive, smooth R&amp;B and slow rap&quot;"></textarea>
+            <button class="send" id="chatSend" type="submit" title="Send">
+              <svg viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>
+            </button>
+          </form>
+        </div>
       </section>
     </main>
   </div>
@@ -128,6 +159,9 @@
         <button class="ctl small" id="repeatBtn" title="Repeat">
           <svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
           <i id="repeatOne" class="hidden">1</i>
+        </button>
+        <button class="ctl small" id="addToPlBtn" title="Add this song to a playlist">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
         </button>
       </div>
       <div class="seek">
@@ -159,10 +193,51 @@
         <input type="checkbox" id="onlineChk" checked>
         <span>Look up artist genres online (MusicBrainz) when sorting new artists</span>
       </label>
+      <div class="field ai-field">
+        <span>DeepSeek API key <small class="muted">(for Song Assistant)</small></span>
+        <div class="row" id="keySaved">
+          <div class="key-chip"><i class="ok"></i><span id="keyMasked"></span></div>
+          <button class="btn" type="button" id="editKeyBtn">Edit</button>
+          <button class="btn danger" type="button" id="deleteKeyBtn">Delete</button>
+        </div>
+        <div class="row hidden" id="keyEdit">
+          <input type="password" id="keyInput" placeholder="sk-…" spellcheck="false" autocomplete="off">
+          <button class="btn primary" type="button" id="saveKeyBtn">Save key</button>
+          <button class="btn hidden" type="button" id="cancelKeyBtn">Cancel</button>
+        </div>
+        <small>Get a key at platform.deepseek.com. It's stored encrypted on this PC only.</small>
+      </div>
       <div class="error hidden" id="settingsError"></div>
       <div class="dialog-actions">
         <button class="btn" id="cancelSettings">Cancel</button>
         <button class="btn primary" id="saveSettings">Save &amp; scan</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="addModal">
+    <div class="dialog small">
+      <h2>Add to playlist</h2>
+      <div class="muted add-what" id="addWhat"></div>
+      <div class="pl-pick" id="plPick"></div>
+      <div class="new-pl">
+        <input type="text" id="newPlName" placeholder="New playlist name" spellcheck="false">
+        <button class="btn primary" id="createAndAdd">Create &amp; add</button>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn" id="closeAdd">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="promptModal">
+    <div class="dialog small">
+      <h2 id="promptTitle"></h2>
+      <p class="muted hidden" id="promptText"></p>
+      <input type="text" id="promptInput" class="prompt-input" spellcheck="false">
+      <div class="dialog-actions">
+        <button class="btn" id="promptCancel">Cancel</button>
+        <button class="btn primary" id="promptOk">OK</button>
       </div>
     </div>
   </div>

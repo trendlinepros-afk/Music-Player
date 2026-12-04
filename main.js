@@ -1,13 +1,17 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, globalShortcut, protocol, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, globalShortcut, protocol, shell, nativeImage, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { Readable } = require('stream');
 const { Library } = require('./lib/library');
 const { CATEGORIES } = require('./lib/categorizer');
+const { Playlists } = require('./lib/playlists');
+const { Assistant } = require('./lib/assistant');
 
 let win = null;
 let library = null;
+let playlists = null;
+let assistant = null;
 let settings = { libraryPath: '', volume: 0.8, onlineLookup: true };
 
 const userData = () => app.getPath('userData');
@@ -163,14 +167,14 @@ ipcMain.handle('update:install', () => {
 ipcMain.handle('app:info', () => ({
   version: app.getVersion(),
   categories: CATEGORIES,
-  settings
+  settings: Object.fromEntries(Object.entries(settings).filter(([k]) => !k.startsWith('deepseekKey')))
 }));
 
 ipcMain.handle('settings:set', (_e, patch) => {
   const allowed = ['volume', 'onlineLookup', 'lastCategory'];
   for (const k of allowed) if (k in patch) settings[k] = patch[k];
   saveSettings();
-  return settings;
+  return Object.fromEntries(Object.entries(settings).filter(([k]) => !k.startsWith('deepseekKey')));
 });
 
 ipcMain.handle('library:get', () => library.snapshot());
@@ -227,6 +231,61 @@ ipcMain.handle('library:cover', async (_e, filePath) => {
   } catch (_) { return null; }
 });
 
+// ---------- Playlists ----------
+const plOut = () => playlists.list();
+ipcMain.handle('playlists:list', () => plOut());
+ipcMain.handle('playlists:create', (_e, name, tracks) => { const p = playlists.create(name, (tracks || []).filter(t => library.hasTrack(t))); return { playlist: p, playlists: plOut() }; });
+ipcMain.handle('playlists:rename', (_e, id, name) => { playlists.rename(id, name); return plOut(); });
+ipcMain.handle('playlists:delete', (_e, id) => { playlists.remove(id); return plOut(); });
+ipcMain.handle('playlists:add', (_e, id, tracks) => { const r = playlists.addTracks(id, (tracks || []).filter(t => library.hasTrack(t))); return { added: r.added, playlists: plOut() }; });
+ipcMain.handle('playlists:remove', (_e, id, tracks) => { playlists.removeTracks(id, tracks || []); return plOut(); });
+ipcMain.handle('playlists:set', (_e, id, tracks) => { playlists.setTracks(id, tracks || []); return plOut(); });
+
+// ---------- DeepSeek API key (encrypted with Windows' DPAPI via safeStorage) ----------
+function getApiKey() {
+  const enc = settings.deepseekKey;
+  if (!enc) return null;
+  try {
+    if (settings.deepseekKeyEncrypted && safeStorage.isEncryptionAvailable()) {
+      return safeStorage.decryptString(Buffer.from(enc, 'base64'));
+    }
+    return Buffer.from(enc, 'base64').toString('utf8');
+  } catch (_) { return null; }
+}
+function keyStatus() {
+  const k = getApiKey();
+  return { hasKey: !!k, masked: k ? (k.length > 10 ? `${k.slice(0, 3)}…${k.slice(-4)}` : '••••') : '' };
+}
+ipcMain.handle('ai:keyStatus', () => keyStatus());
+ipcMain.handle('ai:setKey', (_e, key) => {
+  key = String(key || '').trim();
+  if (!key) throw new Error('Enter an API key');
+  if (safeStorage.isEncryptionAvailable()) {
+    settings.deepseekKey = safeStorage.encryptString(key).toString('base64');
+    settings.deepseekKeyEncrypted = true;
+  } else {
+    settings.deepseekKey = Buffer.from(key, 'utf8').toString('base64');
+    settings.deepseekKeyEncrypted = false;
+  }
+  saveSettings();
+  return keyStatus();
+});
+ipcMain.handle('ai:deleteKey', () => {
+  delete settings.deepseekKey;
+  delete settings.deepseekKeyEncrypted;
+  saveSettings();
+  return keyStatus();
+});
+ipcMain.handle('ai:send', async (_e, text) => {
+  try {
+    const r = await assistant.send(text, (tool) => send('ai-step', tool));
+    return { ok: true, reply: r.reply, actions: r.actions, playlists: plOut() };
+  } catch (e) {
+    return { ok: false, error: e.message, actions: e.actions || [], playlists: plOut() };
+  }
+});
+ipcMain.handle('ai:reset', () => { assistant.reset(); });
+
 ipcMain.handle('library:reveal', (_e, filePath) => {
   if (library.isInside(filePath)) shell.showItemInFolder(filePath);
 });
@@ -235,6 +294,8 @@ app.whenReady().then(() => {
   loadSettings();
   library = new Library(path.join(userData(), 'library.json')).load();
   if (settings.libraryPath) library.setRoot(settings.libraryPath);
+  playlists = new Playlists(path.join(userData(), 'playlists.json')).load();
+  assistant = new Assistant({ getKey: getApiKey, library, playlists });
   registerMediaProtocol();
   createWindow();
   registerMediaKeys();
