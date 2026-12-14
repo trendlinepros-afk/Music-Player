@@ -27,7 +27,8 @@ contextBridge.exposeInMainWorld('api', {
     remove: (id) => ipcRenderer.invoke('playlists:delete', id),
     add: (id, tracks) => ipcRenderer.invoke('playlists:add', id, tracks),
     removeTracks: (id, tracks) => ipcRenderer.invoke('playlists:remove', id, tracks),
-    setTracks: (id, tracks) => ipcRenderer.invoke('playlists:set', id, tracks)
+    setTracks: (id, tracks) => ipcRenderer.invoke('playlists:set', id, tracks),
+    reorder: (ids) => ipcRenderer.invoke('playlists:reorder', ids)
   },
   ai: {
     keyStatus: () => ipcRenderer.invoke('ai:keyStatus'),

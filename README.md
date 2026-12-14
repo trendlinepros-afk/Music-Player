@@ -18,7 +18,7 @@ Windows may show a SmartScreen warning because the app isn't code-signed: click 
 - **Check for updates**: installs the newest release from GitHub in one click.
 - Keyboard **media keys** (play/pause, next, previous, stop) work even when the app is in the background,
   plus Windows' media overlay. `Space` = play/pause, `Ctrl+←/→` = previous/next, `Ctrl+F` = search.
-- **Playlists**: create, rename, delete. Add the playing song with the **+** button next to repeat, or
+- **Playlists**: create, rename, delete, and drag to reorder (songs inside a playlist, and the playlists themselves). Add the playing song with the **+** button next to repeat, or
   right-click / hover any song.
 - **Song Assistant** (DeepSeek): describe a vibe and it builds a playlist from your library, then keep chatting to
   fine-tune it. Add your DeepSeek API key in Settings (stored encrypted on your PC).

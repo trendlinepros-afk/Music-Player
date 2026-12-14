@@ -171,7 +171,7 @@ function render() {
     $('viewEyebrow').textContent = '';
     $('newPlBtn').classList.remove('hidden');
     const pls = state.playlists.filter(p => !q || p.name.toLowerCase().includes(q));
-    $('viewMeta').textContent = `${state.playlists.length} playlist${state.playlists.length === 1 ? '' : 's'}`;
+    $('viewMeta').textContent = `${state.playlists.length} playlist${state.playlists.length === 1 ? '' : 's'}${state.playlists.length > 1 && !q ? ' · drag to reorder' : ''}`;
     $('emptyState').classList.add('hidden');
     renderPlaylistGrid(pls);
     return;
@@ -221,7 +221,7 @@ function render() {
     state.visible = tracks.filter(t => matches(t, q));
     renderList();
     const secs = state.visible.reduce((s, t) => s + (t.duration || 0), 0);
-    $('viewMeta').textContent = `${state.visible.length} song${state.visible.length === 1 ? '' : 's'}${secs ? ' · ' + fmt(secs) : ''}`;
+    $('viewMeta').textContent = `${state.visible.length} song${state.visible.length === 1 ? '' : 's'}${secs ? ' · ' + fmt(secs) : ''}${v.type === 'playlist' && state.visible.length > 1 && !q ? ' · drag ⠿ to reorder' : ''}`;
   }
 
   const empty = $('emptyState');
@@ -284,13 +284,14 @@ function drawRows() {
   const end = Math.min(state.visible.length, Math.ceil((scroller.scrollTop + scroller.clientHeight) / ROW_H) + 8);
   const cur = state.current && state.current.path;
   const inPlaylist = state.view.type === 'playlist';
+  const canDrag = inPlaylist && !state.search.trim();
   let html = '';
   for (let i = start; i < end; i++) {
     const t = state.visible[i];
     const playing = t.path === cur;
     const num = playing ? `<span class="n eq"><i></i><i></i><i></i></span>` : `<span class="n">${i + 1}</span>`;
-    html += `<div class="row${playing ? ' playing' : ''}" style="top:${i * ROW_H}px" data-i="${i}">
-      <div class="num">${num}<button class="pbtn" data-play="${i}" title="Play"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" class="fill"/></svg></button></div>
+    html += `<div class="row${playing ? ' playing' : ''}${songDrag && songDrag.from === i ? ' drag-src' : ''}" style="top:${i * ROW_H}px" data-i="${i}">
+      <div class="num${canDrag ? ' has-grip' : ''}">${canDrag ? '<span class="grip" data-grip="' + i + '" title="Drag to reorder"><svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.3" class="fill"/><circle cx="15" cy="6" r="1.3" class="fill"/><circle cx="9" cy="12" r="1.3" class="fill"/><circle cx="15" cy="12" r="1.3" class="fill"/><circle cx="9" cy="18" r="1.3" class="fill"/><circle cx="15" cy="18" r="1.3" class="fill"/></svg></span>' : ''}${num}<button class="pbtn" data-play="${i}" title="Play"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" class="fill"/></svg></button></div>
       <div class="cell"><div class="t-title">${esc(t.title)}</div>${t.album ? `<div class="t-sub">${esc(t.album)}</div>` : ''}</div>
       <div class="cell"><button class="artist-link" data-artist="${esc(t.artist)}">${esc(cleanName(t.artist))}</button></div>
       <div class="cell"><span class="chip" style="border-color:${CAT_COLORS[t.category] || '#444'}55">${esc(artistCategory(t.artist))}</span></div>
@@ -303,7 +304,57 @@ function drawRows() {
   }
   inner.innerHTML = html;
   inner.classList.toggle('paused', audio.paused);
+  if (songDrag) inner.appendChild(songDrag.line);
 }
+
+// ---- drag songs to reorder inside a playlist ----
+let songDrag = null;
+$('listInner').addEventListener('mousedown', (e) => {
+  const grip = e.target.closest('[data-grip]');
+  if (!grip || e.button !== 0) return;
+  e.preventDefault();
+  const line = document.createElement('div');
+  line.className = 'drop-line';
+  songDrag = { from: +grip.dataset.grip, to: +grip.dataset.grip, line, y: e.clientY, timer: null };
+  document.body.classList.add('dragging-song');
+  moveSongDrag(e.clientY);
+  songDrag.timer = setInterval(() => {
+    // auto-scroll while dragging near the top / bottom edge
+    const sc = $('listScroll').getBoundingClientRect();
+    const edge = 50;
+    let dy = 0;
+    if (songDrag.y < sc.top + edge) dy = -Math.ceil((sc.top + edge - songDrag.y) / 4);
+    else if (songDrag.y > sc.bottom - edge) dy = Math.ceil((songDrag.y - (sc.bottom - edge)) / 4);
+    if (dy) { $('listScroll').scrollTop += dy; moveSongDrag(songDrag.y); }
+  }, 16);
+  drawRows();
+});
+function moveSongDrag(clientY) {
+  if (!songDrag) return;
+  songDrag.y = clientY;
+  const top = $('listInner').getBoundingClientRect().top;
+  songDrag.to = Math.max(0, Math.min(state.visible.length, Math.round((clientY - top) / ROW_H)));
+  songDrag.line.style.top = (songDrag.to * ROW_H - 1) + 'px';
+}
+document.addEventListener('mousemove', (e) => { if (songDrag) moveSongDrag(e.clientY); });
+document.addEventListener('mouseup', async () => {
+  if (!songDrag) return;
+  const { from, to, timer } = songDrag;
+  clearInterval(timer);
+  songDrag = null;
+  document.body.classList.remove('dragging-song');
+  if (to === from || to === from + 1 || state.view.type !== 'playlist') { drawRows(); return; }
+  const list = state.visible.slice();
+  const [moved] = list.splice(from, 1);
+  list.splice(to > from ? to - 1 : to, 0, moved);
+  state.visible = list;
+  drawRows();
+  const pl = state.playlists.find(p => p.id === state.view.id);
+  if (!pl) return;
+  const shown = new Set(list.map(t => t.path));
+  const missing = pl.tracks.filter(p => !shown.has(p)); // files no longer in the library keep their spot at the end
+  setPlaylists(await api.playlists.setTracks(pl.id, list.map(t => t.path).concat(missing)));
+});
 
 $('listScroll').addEventListener('scroll', () => requestAnimationFrame(drawRows));
 window.addEventListener('resize', () => { if (!$('trackList').classList.contains('hidden')) drawRows(); });
@@ -684,10 +735,16 @@ function renderPlaylistGrid(pls) {
     <div><div class="name">New playlist</div><div class="meta">Create an empty playlist</div></div>`;
   add.onclick = newPlaylist;
   grid.appendChild(add);
-  for (const p of pls.slice().sort((a, b) => b.updated - a.updated)) {
+  const canDrag = pls.length === state.playlists.length;
+  for (const p of pls) {
     const n = plCount(p);
     const card = document.createElement('button');
     card.className = 'card';
+    card.dataset.pl = p.id;
+    if (canDrag) {
+      card.draggable = true;
+      card.title = 'Drag to reorder';
+    }
     card.innerHTML = `<div class="pl-cover" style="background:${plGradient(p)}">${PL_ICON}</div>
       <div><div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
       <div class="meta">${n} song${n === 1 ? '' : 's'}</div></div>`;
@@ -696,6 +753,46 @@ function renderPlaylistGrid(pls) {
   }
   grid.scrollTop = 0;
 }
+
+// ---- drag playlist cards to reorder playlists ----
+let cardDrag = null;
+function clearDropMarks() { document.querySelectorAll('.drop-before, .drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after')); }
+$('artistGrid').addEventListener('dragstart', (e) => {
+  const card = e.target.closest('[data-pl]');
+  if (!card) return;
+  cardDrag = card.dataset.pl;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', cardDrag);
+  setTimeout(() => card.classList.add('drag-src'), 0);
+});
+$('artistGrid').addEventListener('dragover', (e) => {
+  if (!cardDrag) return;
+  const card = e.target.closest('[data-pl]');
+  e.preventDefault();
+  clearDropMarks();
+  if (!card || card.dataset.pl === cardDrag) return;
+  const r = card.getBoundingClientRect();
+  card.classList.add(e.clientX < r.left + r.width / 2 ? 'drop-before' : 'drop-after');
+});
+$('artistGrid').addEventListener('drop', async (e) => {
+  if (!cardDrag) return;
+  e.preventDefault();
+  const card = e.target.closest('[data-pl]');
+  const dragged = cardDrag;
+  const after = card && card.classList.contains('drop-after');
+  clearDropMarks();
+  if (!card || card.dataset.pl === dragged) return;
+  const ids = state.playlists.map(p => p.id).filter(id => id !== dragged);
+  let at = ids.indexOf(card.dataset.pl);
+  if (after) at++;
+  ids.splice(at, 0, dragged);
+  setPlaylists(await api.playlists.reorder(ids));
+});
+$('artistGrid').addEventListener('dragend', () => {
+  cardDrag = null;
+  clearDropMarks();
+  document.querySelectorAll('.drag-src').forEach(el => el.classList.remove('drag-src'));
+});
 
 async function newPlaylist() {
   const name = await askText({ title: 'New playlist', value: '', ok: 'Create', placeholder: 'Playlist name' });
@@ -749,7 +846,7 @@ function renderAddPicker() {
     box.innerHTML = '<div class="muted" style="padding:6px 2px">No playlists yet. Create one below.</div>';
     return;
   }
-  for (const p of state.playlists.slice().sort((a, b) => b.updated - a.updated)) {
+  for (const p of state.playlists) {
     const has = addTracks.length === 1 && p.tracks.includes(addTracks[0].path);
     const b = document.createElement('button');
     b.className = 'pl-opt' + (has ? ' has' : '');

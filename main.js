@@ -239,6 +239,7 @@ ipcMain.handle('playlists:rename', (_e, id, name) => { playlists.rename(id, name
 ipcMain.handle('playlists:delete', (_e, id) => { playlists.remove(id); return plOut(); });
 ipcMain.handle('playlists:add', (_e, id, tracks) => { const r = playlists.addTracks(id, (tracks || []).filter(t => library.hasTrack(t))); return { added: r.added, playlists: plOut() }; });
 ipcMain.handle('playlists:remove', (_e, id, tracks) => { playlists.removeTracks(id, tracks || []); return plOut(); });
+ipcMain.handle('playlists:reorder', (_e, ids) => { playlists.reorder(ids); return plOut(); });
 ipcMain.handle('playlists:set', (_e, id, tracks) => { playlists.setTracks(id, tracks || []); return plOut(); });
 
 // ---------- DeepSeek API key (encrypted with Windows' DPAPI via safeStorage) ----------

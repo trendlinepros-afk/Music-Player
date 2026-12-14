@@ -238,3 +238,18 @@ input[type=range]:hover::-webkit-slider-thumb { opacity: 1; }
 .chat-input .send:disabled { opacity: .4; cursor: default; }
 .btn.primary.danger-fill { background: #e5484d; border-color: #e5484d; }
 .ai-field { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 18px; }
+
+/* ---------- Reordering ---------- */
+.row .num.has-grip { display: flex; align-items: center; justify-content: flex-start; gap: 2px; }
+.grip { width: 18px; height: 28px; display: inline-grid; place-items: center; color: var(--muted); cursor: grab; opacity: .35; border-radius: 4px; flex: none; }
+.grip svg { width: 16px; height: 16px; }
+.row:hover .grip { opacity: 1; }
+.grip:hover { background: var(--hover); color: var(--text); }
+.row .num.has-grip .n, .row .num.has-grip .pbtn { width: 26px; text-align: center; }
+.row.drag-src { opacity: .4; }
+.drop-line { position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--accent-2); box-shadow: 0 0 8px var(--accent); pointer-events: none; z-index: 2; }
+body.dragging-song, body.dragging-song * { cursor: grabbing !important; user-select: none; }
+.card[draggable=true] { cursor: grab; }
+.card.drag-src { opacity: .35; }
+.card.drop-before { box-shadow: -4px 0 0 0 var(--accent-2); }
+.card.drop-after { box-shadow: 4px 0 0 0 var(--accent-2); }
